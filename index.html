@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neorinth Wallet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f6f5,#0b1416);--panel:light-dark(#ffffff,#122125);--line:light-dark(#dbe3e1,#1f3439);
+--ink:light-dark(#0d1b1e,#e8f1ef);--mute:light-dark(#5b6d70,#8ea5a8);
+--brand:#0f5c63;--accent:#2fd6b0;--accent-ink:#04211c;--warn:#ff6b57}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Sora,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--accent);color:var(--accent-ink);font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select{width:100%;font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.muted{color:var(--mute)}.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--brand);color:#fff}
+header .wrap{display:flex;align-items:center;gap:16px;min-height:68px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-right:auto}
+#addr{font-size:13px;background:rgba(255,255,255,.12);padding:8px 12px;border-radius:999px;cursor:pointer;border:0;color:#fff;min-height:auto}
+nav{background:var(--brand);border-top:1px solid rgba(255,255,255,.12)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav button{background:transparent;color:rgba(255,255,255,.75);border-radius:0;border-bottom:3px solid transparent;flex:none}
+nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--accent)}
+</style>
+<header><div class="wrap">
+  <div class="logo">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2fd6b0" stroke-width="3"/><path d="M9 21V9l12 12V9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="chainTitle">Neorinth</span>
+  </div>
+  <button id="addr" hidden title="Adresse kopieren"></button>
+  <button id="connectBtn">Wallet verbinden</button>
+</div></header>
+<nav><div class="wrap" role="tablist">
+  <button role="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+  <button role="tab" data-tab="send" aria-selected="false">Senden</button>
+  <button role="tab" data-tab="staking" aria-selected="false">Staking</button>
+  <button role="tab" data-tab="gov" aria-selected="false">Governance</button>
+  <button role="tab" data-tab="ibc" aria-selected="false">IBC</button>
+</div></nav>
+
+<style>
+main{padding:24px 0 64px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h2{margin:0 0 4px;font-size:15px;font-weight:600;color:var(--mute)}
+.big{font-size:clamp(28px,5vw,44px);font-weight:700;line-height:1.05}
+.hero{display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);margin-bottom:16px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero .card:first-child{background:var(--brand);color:#fff;border:0}
+.hero .card:first-child h2{color:rgba(255,255,255,.7)}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;display:flex}
+.bar span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:13px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+h3{font-size:22px;margin:32px 0 12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.r,th.r{text-align:right}
+.row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.row-actions button{padding:6px 12px;min-height:36px;font-size:14px}
+.pill{display:inline-block;font-size:12px;padding:3px 9px;border-radius:999px;background:var(--line)}
+.pill.on{background:var(--accent);color:var(--accent-ink)}
+.pill.bad{background:var(--warn);color:#fff}
+.form{max-width:560px}
+.inline{display:flex;gap:8px}.inline input{flex:1}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.prop{display:grid;gap:10px}
+.prop h4{margin:0;font-size:17px}
+.votes{display:flex;gap:8px;flex-wrap:wrap}
+.votes button{flex:1 1 110px}
+#search{max-width:320px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}.row-actions{justify-content:flex-start}}
+</style>
+<main class="wrap">
+  <div id="status" class="card small muted" style="margin-bottom:16px">Verbinde mit dem Neorinth-Netzwerk …</div>
+
+  <section data-panel="overview">
+    <div class="hero">
+      <div class="card">
+        <h2>Dein Gesamtbestand</h2>
+        <div class="big num" id="totalVal">–</div>
+        <div id="totalHint" style="margin:8px 0 16px;color:rgba(255,255,255,.75)">Verbinde deine Wallet, um Guthaben, Staking und Rewards zu sehen.</div>
+        <div class="bar" id="splitBar"></div>
+        <div class="legend" id="splitLegend"></div>
+      </div>
+      <div class="card">
+        <h2>Offene Rewards</h2>
+        <div class="big num" id="rewardsVal">–</div>
+        <p class="muted small" style="margin:8px 0 16px">Werden beim Abholen auf dein verfügbares Guthaben gebucht.</p>
+        <button id="claimAll" disabled>Alle Rewards abholen</button>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>Blockhöhe</h2><div class="big num" id="height" style="font-size:28px">–</div></div>
+      <div class="card"><h2>Aktive Validatoren</h2><div class="big num" id="valCount" style="font-size:28px">–</div></div>
+      <div class="card"><h2>Gebondet</h2><div class="big num" id="bonded" style="font-size:28px">–</div></div>
+      <div class="card"><h2>Inflation</h2><div class="big num" id="inflation" style="font-size:28px">–</div></div>
+    </div>
+    <h3>Alle Token</h3>
+    <div class="card"><table class="stack"><thead><tr><th>Token</th><th class="r">Menge</th></tr></thead><tbody id="balances"><tr><td colspan="2" class="empty">Noch keine Wallet verbunden.</td></tr></tbody></table></div>
+  </section>
+
+  <section data-panel="send" hidden>
+    <div class="card form">
+      <h2>Token senden</h2>
+      <form id="sendForm">
+        <label for="sendTo">Empfänger</label>
+        <input id="sendTo" autocomplete="off" required>
+        <label for="sendDenom">Token</label>
+        <select id="sendDenom"></select>
+        <label for="sendAmt">Menge</label>
+        <div class="inline"><input id="sendAmt" inputmode="decimal" required><button type="button" class="ghost" id="sendMax">Max</button></div>
+        <label for="sendMemo">Memo (optional)</label>
+        <input id="sendMemo" autocomplete="off">
+        <p class="small muted" id="sendAvail"></p>
+        <button type="submit" class="needs-wallet" disabled>Senden</button>
+      </form>
+    </div>
+  </section>
+
+  <section data-panel="staking" hidden>
+    <h3 style="margin-top:0">Deine Delegationen</h3>
+    <div class="card"><table class="stack"><thead><tr><th>Validator</th><th class="r">Gestaked</th><th class="r">Rewards</th><th></th></tr></thead><tbody id="myDels"><tr><td colspan="4" class="empty">Noch keine Wallet verbunden.</td></tr></tbody></table></div>
+    <h3>Unbonding</h3>
+    <div class="card"><table class="stack"><thead><tr><th>Validator</th><th class="r">Menge</th><th class="r">Verfügbar ab</th></tr></thead><tbody id="unbonds"><tr><td colspan="3" class="empty">Keine laufenden Unbondings.</td></tr></tbody></table></div>
+    <div style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;justify-content:space-between">
+      <h3>Validatoren</h3>
+      <input id="search" placeholder="Validator suchen" aria-label="Validator suchen">
+    </div>
+    <div class="card"><table class="stack"><thead><tr><th>#</th><th>Validator</th><th class="r">Voting Power</th><th class="r">Kommission</th><th></th></tr></thead><tbody id="vals"><tr><td colspan="5" class="empty">Lade Validatoren …</td></tr></tbody></table></div>
+  </section>
+
+  <section data-panel="gov" hidden>
+    <div id="props" class="grid" style="grid-template-columns:minmax(0,1fr)"><div class="card empty">Lade Proposals …</div></div>
+  </section>
+
+  <section data-panel="ibc" hidden>
+    <div class="card form">
+      <h2>IBC-Transfer</h2>
+      <p class="small muted">Sende Token über einen IBC-Channel auf eine andere Chain. Den Channel findest du in der Chain Registry oder bei deinem Relayer.</p>
+      <form id="ibcForm">
+        <label for="ibcChannel">Quell-Channel</label>
+        <input id="ibcChannel" placeholder="channel-0" autocomplete="off" required>
+        <label for="ibcTo">Empfänger auf der Ziel-Chain</label>
+        <input id="ibcTo" placeholder="cosmos1…" autocomplete="off" required>
+        <label for="ibcDenom">Token</label>
+        <select id="ibcDenom"></select>
+        <label for="ibcAmt">Menge</label>
+        <input id="ibcAmt" inputmode="decimal" required>
+        <label for="ibcMemo">Memo (optional)</label>
+        <input id="ibcMemo" autocomplete="off">
+        <p class="small muted">Timeout: 10 Minuten.</p>
+        <button type="submit" class="needs-wallet" disabled>Transfer senden</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:24px;width:min(480px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin:0 0 4px;font-size:20px}
+.dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;max-width:min(560px,calc(100% - 32px));font-size:14px;display:none;z-index:9}
+#toast.err{background:var(--warn);color:#fff}
+#toast a{color:inherit}
+footer{border-top:1px solid var(--line);padding:24px 0;font-size:13px;color:var(--mute)}
+</style>
+<dialog id="dlg">
+  <form id="dlgForm" method="dialog">
+    <h2 id="dlgTitle"></h2>
+    <p class="small muted" id="dlgSub"></p>
+    <div id="dlgRedel" hidden>
+      <label for="dlgDst">Ziel-Validator</label>
+      <select id="dlgDst"></select>
+    </div>
+    <label for="dlgAmt">Menge</label>
+    <div class="inline"><input id="dlgAmt" inputmode="decimal" required><button type="button" class="ghost" id="dlgMax">Max</button></div>
+    <p class="small muted" id="dlgAvail"></p>
+    <div class="dlg-actions"><button type="button" class="ghost" id="dlgCancel">Abbrechen</button><button type="submit" id="dlgOk">Bestätigen</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<footer><div class="wrap">Neorinth Wallet · Chain-ID <span id="footChain"></span> · Transaktionen werden in deiner Wallet-Erweiterung signiert; diese Seite sieht nie deine Schlüssel.</div></footer>
+
+<script type="module">
+// ================= KONFIGURATION =================
+// Denom, Dezimalstellen und Bech32-Prefix werden automatisch per RPC erkannt.
+// Setze Werte hier nur, wenn die Erkennung falsch liegt.
+const CONFIG = {
+  chainName: "Neorinth",
+  chainId: "neorinth-1",
+  rpc: "https://rpc.neorinth.io",
+  rest: "https://api.neorinth.io",   // ANPASSEN: LCD/REST-Endpunkt (Keplr braucht ihn beim Hinzufügen der Chain)
+  tokenName: "Neorinth",
+  denom: null,          // z. B. "uneo"  (null = automatisch aus Staking-Params)
+  decimals: null,       // z. B. 6       (null = automatisch aus Denom-Metadata, sonst 6)
+  symbol: null,         // z. B. "NEO"   (null = automatisch aus Denom-Metadata)
+  bech32Prefix: null,   // z. B. "neo"   (null = automatisch aus Validator-Adressen)
+  coinType: 118,
+  gasPrice: { low: 0.01, avg: 0.025, high: 0.04 },
+  feeReserve: 0.1,      // bei "Max" so viel für Gebühren übrig lassen (in Anzeige-Einheiten)
+  explorerTx: null,     // z. B. "https://explorer.neorinth.io/tx/{hash}"
+};
+// =================================================
+
+const V = "0.32.4";
+const S = await import(`https://cdn.jsdelivr.net/npm/@cosmjs/stargate@${V}/+esm`);
+const T = await import(`https://cdn.jsdelivr.net/npm/@cosmjs/tendermint-rpc@${V}/+esm`);
+const G = await import("https://cdn.jsdelivr.net/npm/cosmjs-types@0.9.0/cosmos/gov/v1/query.js/+esm");
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const st = { q:null, gov:null, signer:null, client:null, addr:null, wallet:null,
+  denom:null, dec:6, sym:"", prefix:null, vals:[], balances:[], dels:[], rewards:{}, totalRewards:0n, unbonds:[] };
+
+// ---------- Zahlen ----------
+const pow = n => 10n ** BigInt(n);
+function fmt(base, dec = st.dec, max = 6) {
+  let b = BigInt(base); const neg = b < 0n; if (neg) b = -b;
+  const i = b / pow(dec), f = (b % pow(dec)).toString().padStart(dec, "0").slice(0, max).replace(/0+$/, "");
+  return (neg ? "-" : "") + i.toLocaleString("de-CH") + (f ? "." + f : "");
+}
+function toBase(str, dec = st.dec) {
+  const s = String(str).trim().replace(",", ".");
+  if (!/^\d*\.?\d*$/.test(s) || s === "" || s === ".") throw new Error("Ungültige Menge");
+  const [i, f = ""] = s.split(".");
+  if (f.length > dec) throw new Error(`Maximal ${dec} Nachkommastellen`);
+  const v = BigInt(i || "0") * pow(dec) + BigInt((f + "0".repeat(dec)).slice(0, dec) || "0");
+  if (v <= 0n) throw new Error("Menge muss grösser als 0 sein");
+  return v.toString();
+}
+const decToBig = s => BigInt(s || "0") / pow(18);           // Cosmos-Dec (×1e18) → Ganzzahl
+const decToPct = s => (Number(BigInt(s || "0") / pow(14)) / 100).toFixed(2) + " %";
+const tok = base => `${fmt(base)} ${st.sym}`;
+const denomLabel = d => d === st.denom ? st.sym : d.startsWith("ibc/") ? "IBC " + d.slice(4, 10) + "…" : d;
+const short = a => a ? a.slice(0, 10) + "…" + a.slice(-6) : "";
+
+function toast(msg, err = false, hash) {
+  const t = $("toast"); t.className = err ? "err" : ""; t.textContent = msg;
+  if (hash && CONFIG.explorerTx) { const a = document.createElement("a"); a.href = CONFIG.explorerTx.replace("{hash}", hash); a.target = "_blank"; a.rel = "noopener"; a.textContent = " Im Explorer ansehen"; t.append(a); }
+  t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", err ? 9000 : 6000);
+}
+const status = (m, show = true) => { $("status").textContent = m; $("status").hidden = !show; };
+
+// ---------- Tabs ----------
+const tabs = [...document.querySelectorAll("[data-tab]")];
+function showTab(name) {
+  if (!document.querySelector(`[data-panel="${name}"]`)) name = "overview";
+  tabs.forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== name);
+}
+tabs.forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+// ---------- Chain-Daten ----------
+async function initChain() {
+  const comet = await T.connectComet(CONFIG.rpc);
+  st.comet = comet;
+  st.q = S.QueryClient.withExtensions(comet, S.setupBankExtension, S.setupStakingExtension, S.setupDistributionExtension, S.setupMintExtension);
+  st.gov = new G.QueryClientImpl(S.createProtobufRpcClient(st.q));
+
+  const stat = await comet.status();
+  if (stat.nodeInfo.network !== CONFIG.chainId) toast(`Achtung: RPC meldet Chain-ID "${stat.nodeInfo.network}", konfiguriert ist "${CONFIG.chainId}".`, true);
+
+  st.denom = CONFIG.denom || (await st.q.staking.params()).params.bondDenom;
+  let meta = null; try { meta = (await st.q.bank.denomMetadata(st.denom)); } catch {}
+  const unit = meta?.denomUnits?.find(u => u.denom === meta.display);
+  st.dec = CONFIG.decimals ?? unit?.exponent ?? 6;
+  st.sym = CONFIG.symbol || meta?.symbol || (meta?.display ? meta.display.toUpperCase() : st.denom.replace(/^u/, "").toUpperCase());
+
+  await loadValidators();
+  const op = st.vals[0]?.operatorAddress || "";
+  st.prefix = CONFIG.bech32Prefix || op.slice(0, op.lastIndexOf("1")).replace(/valoper$/, "") || null;
+
+  $("footChain").textContent = CONFIG.chainId;
+  $("chainTitle").textContent = CONFIG.chainName;
+  await Promise.all([loadStats(), loadProposals()]);
+  status("", false);
+}
+
+async function loadValidators() {
+  let key, all = [];
+  do {
+    const r = await st.q.staking.validators("BOND_STATUS_BONDED", key);
+    all = all.concat(r.validators); key = r.pagination?.nextKey;
+  } while (key && key.length);
+  all.sort((a, b) => (BigInt(b.tokens) > BigInt(a.tokens) ? 1 : -1));
+  st.vals = all;
+  renderValidators();
+}
+
+async function loadStats() {
+  try { $("height").textContent = (await st.comet.status()).syncInfo.latestBlockHeight.toLocaleString("de-CH"); } catch {}
+  $("valCount").textContent = st.vals.length;
+  try { const p = await st.q.staking.pool(); $("bonded").textContent = fmt(p.bondedTokens, st.dec, 0) + " " + st.sym; } catch {}
+  try { const inf = await st.q.mint.inflation(); $("inflation").textContent = (inf.toFloatApproximation() * 100).toFixed(2) + " %"; } catch { $("inflation").textContent = "n/a"; }
+}
+
+const valName = addr => st.vals.find(v => v.operatorAddress === addr)?.description?.moniker || short(addr);
+
+function renderValidators() {
+  const f = $("search").value.trim().toLowerCase();
+  const total = st.vals.reduce((s, v) => s + BigInt(v.tokens), 0n) || 1n;
+  const rows = st.vals.map((v, i) => ({ v, i })).filter(({ v }) => !f || (v.description?.moniker || "").toLowerCase().includes(f));
+  $("vals").innerHTML = rows.length ? rows.map(({ v, i }) => `<tr>
+    <td data-l="#">${i + 1}</td>
+    <td data-l="Validator"><strong>${esc(v.description?.moniker || short(v.operatorAddress))}</strong>${v.jailed ? ' <span class="pill bad">gejailt</span>' : ""}</td>
+    <td data-l="Voting Power" class="r num">${fmt(v.tokens, st.dec, 0)}<br><span class="small muted">${(Number(BigInt(v.tokens) * 10000n / total) / 100).toFixed(2)} %</span></td>
+    <td data-l="Kommission" class="r num">${decToPct(v.commission?.commissionRates?.rate)}</td>
+    <td class="r"><div class="row-actions"><button class="needs-wallet" data-act="delegate" data-val="${esc(v.operatorAddress)}" ${st.addr ? "" : "disabled"}>Delegieren</button></div></td>
+  </tr>`).join("") : `<tr><td colspan="5" class="empty">Kein Validator gefunden.</td></tr>`;
+}
+$("search").addEventListener("input", renderValidators);
+
+// ---------- Governance ----------
+const PSTAT = { 1: ["Deposit", ""], 2: ["Abstimmung läuft", "on"], 3: ["Angenommen", ""], 4: ["Abgelehnt", "bad"], 5: ["Fehlgeschlagen", "bad"] };
+const VOPT = [[1, "Ja"], [3, "Nein"], [4, "Nein mit Veto"], [2, "Enthaltung"]];
+async function loadProposals() {
+  try {
+    const r = await st.gov.proposals(G.QueryProposalsRequest.fromPartial({ proposalStatus: 0, voter: "", depositor: "", pagination: { limit: 30n, reverse: true } }));
+    const props = r.proposals;
+    if (!props.length) { $("props").innerHTML = `<div class="card empty">Noch keine Proposals auf ${esc(CONFIG.chainName)}.</div>`; return; }
+    const html = await Promise.all(props.map(async p => {
+      let tally = p.finalTallyResult, myVote = "";
+      if (p.status === 2) {
+        try { tally = (await st.gov.tallyResult(G.QueryTallyResultRequest.fromPartial({ proposalId: p.id }))).tally; } catch {}
+        if (st.addr) try { const v = await st.gov.vote(G.QueryVoteRequest.fromPartial({ proposalId: p.id, voter: st.addr })); myVote = VOPT.find(o => o[0] === v.vote?.options?.[0]?.option)?.[1] || ""; } catch {}
+      }
+      const t = tally || {}; const parts = [["Ja", t.yesCount, "var(--accent)"], ["Nein", t.noCount, "var(--warn)"], ["Veto", t.noWithVetoCount, "#b3261e"], ["Enthaltung", t.abstainCount, "var(--mute)"]];
+      const sum = parts.reduce((s, x) => s + BigInt(x[1] || "0"), 0n);
+      const pct = x => sum ? Number(BigInt(x || "0") * 10000n / sum) / 100 : 0;
+      const end = p.votingEndTime?.seconds ? new Date(Number(p.votingEndTime.seconds) * 1000).toLocaleString("de-CH") : "";
+      const [lab, cls] = PSTAT[p.status] || ["Unbekannt", ""];
+      return `<div class="card prop">
+        <div><span class="pill ${cls}">${lab}</span> <span class="small muted">#${p.id}${end ? " · Ende " + esc(end) : ""}</span></div>
+        <h4>${esc(p.title || "Proposal #" + p.id)}</h4>
+        ${p.summary ? `<p class="small muted" style="margin:0;white-space:pre-line;max-height:7.5em;overflow:hidden">${esc(p.summary)}</p>` : ""}
+        ${sum ? `<div class="bar">${parts.map(x => `<span style="width:${pct(x[1])}%;background:${x[2]}"></span>`).join("")}</div>
+        <div class="legend">${parts.map(x => `<span><i style="background:${x[2]}"></i>${x[0]} ${pct(x[1]).toFixed(1)} %</span>`).join("")}</div>` : ""}
+        ${p.status === 2 ? `${myVote ? `<p class="small" style="margin:0">Deine Stimme: <strong>${myVote}</strong></p>` : ""}
+          <div class="votes">${VOPT.map(([o, l]) => `<button class="ghost needs-wallet" data-act="vote" data-prop="${p.id}" data-opt="${o}" ${st.addr ? "" : "disabled"}>${l}</button>`).join("")}</div>` : ""}
+      </div>`;
+    }));
+    $("props").innerHTML = html.join("");
+  } catch (e) {
+    $("props").innerHTML = `<div class="card empty">Proposals konnten nicht geladen werden (gov v1 nötig, Cosmos SDK ≥ 0.46).<br><span class="small">${esc(e.message)}</span></div>`;
+  }
+}
+
+// ---------- Wallet ----------
+function chainInfo() {
+  const cur = { coinDenom: st.sym, coinMinimalDenom: st.denom, coinDecimals: st.dec };
+  const p = st.prefix;
+  return {
+    chainId: CONFIG.chainId, chainName: CONFIG.chainName, rpc: CONFIG.rpc, rest: CONFIG.rest,
+    bip44: { coinType: CONFIG.coinType },
+    bech32Config: { bech32PrefixAccAddr: p, bech32PrefixAccPub: p + "pub", bech32PrefixValAddr: p + "valoper", bech32PrefixValPub: p + "valoperpub", bech32PrefixConsAddr: p + "valcons", bech32PrefixConsPub: p + "valconspub" },
+    currencies: [cur], stakeCurrency: cur,
+    feeCurrencies: [{ ...cur, gasPriceStep: { low: CONFIG.gasPrice.low, average: CONFIG.gasPrice.avg, high: CONFIG.gasPrice.high } }],
+    features: [],
+  };
+}
+
+async function connect() {
+  const w = window.keplr || window.leap;
+  if (!w) { toast("Keine Wallet gefunden. Installiere Keplr oder Leap als Browser-Erweiterung und lade die Seite neu.", true); return; }
+  if (!st.denom) { toast("Chain-Daten sind noch nicht geladen.", true); return; }
+  try {
+    try { await w.enable(CONFIG.chainId); }
+    catch {
+      if (!st.prefix) throw new Error("Bech32-Prefix unbekannt – bitte in CONFIG setzen.");
+      await w.experimentalSuggestChain(chainInfo());
+      await w.enable(CONFIG.chainId);
+    }
+    st.wallet = w;
+    st.signer = await w.getOfflineSignerAuto(CONFIG.chainId);
+    const [acc] = await st.signer.getAccounts();
+    st.addr = acc.address;
+    st.client = await S.SigningStargateClient.connectWithSigner(CONFIG.rpc, st.signer, { gasPrice: S.GasPrice.fromString(CONFIG.gasPrice.avg + st.denom) });
+    let name = ""; try { name = (await w.getKey(CONFIG.chainId)).name; } catch {}
+    $("addr").textContent = (name ? name + " · " : "") + short(st.addr);
+    $("addr").hidden = false; $("connectBtn").textContent = "Trennen";
+    document.querySelectorAll(".needs-wallet").forEach(b => b.disabled = false);
+    await refreshAccount();
+    loadProposals();
+  } catch (e) { toast("Verbindung fehlgeschlagen: " + e.message, true); }
+}
+function disconnect() {
+  Object.assign(st, { signer: null, client: null, addr: null, balances: [], dels: [], rewards: {}, totalRewards: 0n, unbonds: [] });
+  $("addr").hidden = true; $("connectBtn").textContent = "Wallet verbinden";
+  document.querySelectorAll(".needs-wallet").forEach(b => b.disabled = true);
+  renderAccount(); renderValidators(); loadProposals();
+}
+$("connectBtn").addEventListener("click", () => st.addr ? disconnect() : connect());
+$("addr").addEventListener("click", async () => { try { await navigator.clipboard.writeText(st.addr); toast("Adresse kopiert"); } catch { toast(st.addr); } });
+addEventListener("keplr_keystorechange", () => st.addr && connect());
+addEventListener("leap_keystorechange", () => st.addr && connect());
+
+async function refreshAccount() {
+  if (!st.addr) return;
+  const a = st.addr;
+  const [bal, dels, rew, unb] = await Promise.all([
+    st.q.bank.allBalances(a),
+    st.q.staking.delegatorDelegations(a).catch(() => ({ delegationResponses: [] })),
+    st.q.distribution.delegationTotalRewards(a).catch(() => ({ rewards: [], total: [] })),
+    st.q.staking.delegatorUnbondingDelegations(a).catch(() => ({ unbondingResponses: [] })),
+  ]);
+  st.balances = bal;
+  st.dels = dels.delegationResponses.map(d => ({ val: d.delegation.validatorAddress, amt: d.balance.amount }));
+  st.rewards = {}; for (const r of rew.rewards) st.rewards[r.validatorAddress] = decToBig(r.reward.find(c => c.denom === st.denom)?.amount);
+  st.totalRewards = decToBig(rew.total.find(c => c.denom === st.denom)?.amount);
+  st.unbonds = unb.unbondingResponses.flatMap(u => u.entries.map(e => ({ val: u.validatorAddress, amt: e.balance, end: new Date(Number(e.completionTime.seconds) * 1000) })));
+  renderAccount(); renderValidators();
+}
+
+const avail = (d = st.denom) => BigInt(st.balances.find(b => b.denom === d)?.amount || "0");
+
+function renderAccount() {
+  const has = !!st.addr;
+  const a = avail(), s = st.dels.reduce((x, d) => x + BigInt(d.amt), 0n), u = st.unbonds.reduce((x, d) => x + BigInt(d.amt), 0n), r = st.totalRewards;
+  const tot = a + s + u + r;
+  $("totalVal").textContent = has ? tok(tot) : "–";
+  $("totalHint").textContent = has ? "Verfügbar, gestaked, im Unbonding und offene Rewards zusammen." : "Verbinde deine Wallet, um Guthaben, Staking und Rewards zu sehen.";
+  const parts = [["Verfügbar", a, "#ffffff"], ["Gestaked", s, "#2fd6b0"], ["Unbonding", u, "#f3c969"], ["Rewards", r, "#8ab4ff"]];
+  $("splitBar").innerHTML = has && tot ? parts.map(p => `<span style="width:${Number(p[1] * 10000n / tot) / 100}%;background:${p[2]}"></span>`).join("") : "";
+  $("splitLegend").innerHTML = has ? parts.map(p => `<span><i style="background:${p[2]}"></i>${p[0]} ${fmt(p[1], st.dec, 2)}</span>`).join("") : "";
+  $("rewardsVal").textContent = has ? tok(r) : "–";
+  $("claimAll").disabled = !has || r === 0n;
+
+  $("balances").innerHTML = !has ? `<tr><td colspan="2" class="empty">Noch keine Wallet verbunden.</td></tr>` :
+    st.balances.length ? st.balances.map(b => `<tr><td data-l="Token">${esc(denomLabel(b.denom))}</td><td data-l="Menge" class="r num">${b.denom === st.denom ? fmt(b.amount) : esc(b.amount)}</td></tr>`).join("") :
+    `<tr><td colspan="2" class="empty">Diese Adresse hat noch kein Guthaben.</td></tr>`;
+
+  const opts = st.balances.length ? st.balances : [{ denom: st.denom }];
+  for (const id of ["sendDenom", "ibcDenom"]) { const cur = $(id).value; $(id).innerHTML = opts.map(b => `<option value="${esc(b.denom)}">${esc(denomLabel(b.denom))}</option>`).join(""); if (cur) $(id).value = cur; }
+  updateSendAvail();
+
+  $("myDels").innerHTML = !has ? `<tr><td colspan="4" class="empty">Noch keine Wallet verbunden.</td></tr>` :
+    st.dels.length ? st.dels.map(d => `<tr>
+      <td data-l="Validator"><strong>${esc(valName(d.val))}</strong></td>
+      <td data-l="Gestaked" class="r num">${tok(d.amt)}</td>
+      <td data-l="Rewards" class="r num">${tok(st.rewards[d.val] || 0n)}</td>
+      <td class="r"><div class="row-actions">
+        <button data-act="delegate" data-val="${esc(d.val)}">Mehr</button>
+        <button class="ghost" data-act="redelegate" data-val="${esc(d.val)}">Umziehen</button>
+        <button class="ghost" data-act="undelegate" data-val="${esc(d.val)}">Unbonden</button>
+        <button class="ghost" data-act="claim" data-val="${esc(d.val)}" ${(st.rewards[d.val] || 0n) > 0n ? "" : "disabled"}>Abholen</button>
+      </div></td></tr>`).join("") : `<tr><td colspan="4" class="empty">Du hast noch nichts gestaked. Wähle unten einen Validator.</td></tr>`;
+
+  $("unbonds").innerHTML = st.unbonds.length ? st.unbonds.map(u => `<tr><td data-l="Validator">${esc(valName(u.val))}</td><td data-l="Menge" class="r num">${tok(u.amt)}</td><td data-l="Verfügbar ab" class="r">${esc(u.end.toLocaleString("de-CH"))}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Keine laufenden Unbondings.</td></tr>`;
+}
+
+// ---------- Transaktionen ----------
+async function tx(label, fn) {
+  if (!st.client) { toast("Bitte zuerst die Wallet verbinden.", true); return false; }
+  toast(label + ": bitte in der Wallet bestätigen …");
+  try {
+    const r = await fn(st.client, st.addr);
+    if (r.code) throw new Error(r.rawLog || "Code " + r.code);
+    toast(`${label} erfolgreich · ${r.transactionHash.slice(0, 10)}…`, false, r.transactionHash);
+    await refreshAccount(); loadStats(); return true;
+  } catch (e) { toast(label + " fehlgeschlagen: " + (e.message || e), true); return false; }
+}
+const coin = (amount, denom = st.denom) => ({ amount, denom });
+const decOf = d => d === st.denom ? st.dec : 0;
+const maxOf = d => { const v = avail(d) - (d === st.denom ? BigInt(toBase(String(CONFIG.feeReserve))) : 0n); return v > 0n ? v : 0n; };
+
+function updateSendAvail() {
+  const d = $("sendDenom").value || st.denom;
+  $("sendAvail").textContent = st.addr ? `Verfügbar: ${fmt(avail(d), decOf(d))} ${denomLabel(d)}` : "";
+}
+$("sendDenom").addEventListener("change", updateSendAvail);
+$("sendMax").addEventListener("click", () => { const d = $("sendDenom").value || st.denom; $("sendAmt").value = fmt(maxOf(d), decOf(d), 18).replace(/[’'\s]/g, ""); });
+
+$("sendForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    const to = $("sendTo").value.trim(), d = $("sendDenom").value || st.denom;
+    if (st.prefix && !to.startsWith(st.prefix + "1")) throw new Error(`Adresse muss mit ${st.prefix}1 beginnen`);
+    const amt = toBase($("sendAmt").value, decOf(d));
+    if (await tx("Senden", (c, a) => c.sendTokens(a, to, [coin(amt, d)], "auto", $("sendMemo").value))) e.target.reset();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("ibcForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    const d = $("ibcDenom").value || st.denom, amt = toBase($("ibcAmt").value, decOf(d));
+    const timeout = Math.floor(Date.now() / 1000) + 600;
+    if (await tx("IBC-Transfer", (c, a) => c.sendIbcTokens(a, $("ibcTo").value.trim(), coin(amt, d), "transfer", $("ibcChannel").value.trim(), undefined, timeout, "auto", $("ibcMemo").value))) e.target.reset();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("claimAll").addEventListener("click", () => {
+  const vals = Object.entries(st.rewards).filter(([, v]) => v > 0n).map(([k]) => k);
+  if (!vals.length) return;
+  tx("Rewards abholen", (c, a) => c.signAndBroadcast(a, vals.map(v => ({ typeUrl: "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward", value: { delegatorAddress: a, validatorAddress: v } })), "auto"));
+});
+
+// Dialog für Staking-Aktionen
+let dlgCtx = null;
+function openDlg(act, val) {
+  const name = valName(val), staked = BigInt(st.dels.find(d => d.val === val)?.amt || "0");
+  const cfg = {
+    delegate: ["Delegieren", `an ${name}`, maxOf(st.denom), "Verfügbar"],
+    undelegate: ["Unbonden", `von ${name} – die Token sind erst nach der Unbonding-Zeit wieder verfügbar und bringen in dieser Zeit keine Rewards.`, staked, "Gestaked"],
+    redelegate: ["Umziehen", `von ${name} zu einem anderen Validator, ohne Unbonding-Zeit.`, staked, "Gestaked"],
+  }[act];
+  dlgCtx = { act, val, max: cfg[2] };
+  $("dlgTitle").textContent = cfg[0]; $("dlgSub").textContent = cfg[1];
+  $("dlgAvail").textContent = `${cfg[3]}: ${tok(cfg[2])}`;
+  $("dlgRedel").hidden = act !== "redelegate";
+  if (act === "redelegate") $("dlgDst").innerHTML = st.vals.filter(v => v.operatorAddress !== val && !v.jailed).map(v => `<option value="${esc(v.operatorAddress)}">${esc(v.description?.moniker || short(v.operatorAddress))} · ${decToPct(v.commission?.commissionRates?.rate)}</option>`).join("");
+  $("dlgAmt").value = ""; $("dlgOk").textContent = cfg[0];
+  $("dlg").showModal();
+}
+$("dlgCancel").addEventListener("click", () => $("dlg").close());
+$("dlgMax").addEventListener("click", () => { $("dlgAmt").value = fmt(dlgCtx.max, st.dec, 18).replace(/[’'\s]/g, ""); });
+$("dlgForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  let amt; try { amt = toBase($("dlgAmt").value); if (BigInt(amt) > dlgCtx.max) throw new Error("Mehr als verfügbar"); } catch (err) { toast(err.message, true); return; }
+  const { act, val } = dlgCtx; $("dlg").close();
+  if (act === "delegate") await tx("Delegieren", (c, a) => c.delegateTokens(a, val, coin(amt), "auto"));
+  if (act === "undelegate") await tx("Unbonden", (c, a) => c.undelegateTokens(a, val, coin(amt), "auto"));
+  if (act === "redelegate") { const dst = $("dlgDst").value; await tx("Umziehen", (c, a) => c.signAndBroadcast(a, [{ typeUrl: "/cosmos.staking.v1beta1.MsgBeginRedelegate", value: { delegatorAddress: a, validatorSrcAddress: val, validatorDstAddress: dst, amount: coin(amt) } }], "auto")); }
+});
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  const { act, val } = b.dataset;
+  if (!st.addr) { toast("Bitte zuerst die Wallet verbinden.", true); return; }
+  if (act === "claim") return tx("Rewards abholen", (c, a) => c.withdrawRewards(a, val, "auto"));
+  if (act === "vote") {
+    const label = VOPT.find(o => o[0] === +b.dataset.opt)[1];
+    return tx(`Stimme „${label}“`, (c, a) => c.signAndBroadcast(a, [{ typeUrl: "/cosmos.gov.v1beta1.MsgVote", value: { proposalId: BigInt(b.dataset.prop), voter: a, option: +b.dataset.opt } }], "auto")).then(ok => ok && loadProposals());
+  }
+  openDlg(act, val);
+});
+
+// ---------- Start ----------
+try { await initChain(); }
+catch (e) { status(`Keine Verbindung zu ${CONFIG.rpc}: ${e.message}. Prüfe, ob der RPC erreichbar ist und CORS für diese Domain erlaubt.`); }
+setInterval(() => { if (!document.hidden) { loadStats(); refreshAccount().catch(() => {}); } }, 30000);
+}
+</script>
+</body>
+</html>
