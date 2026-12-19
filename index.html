@@ -226,6 +226,9 @@ const V = "0.32.4";
 const S = await import(`https://cdn.jsdelivr.net/npm/@cosmjs/stargate@${V}/+esm`);
 const T = await import(`https://cdn.jsdelivr.net/npm/@cosmjs/tendermint-rpc@${V}/+esm`);
 const G = await import("https://cdn.jsdelivr.net/npm/cosmjs-types@0.9.0/cosmos/gov/v1/query.js/+esm");
+const AM = await import(`https://cdn.jsdelivr.net/npm/@cosmjs/amino@${V}/+esm`);
+const AUTH = await import("https://cdn.jsdelivr.net/npm/cosmjs-types@0.9.0/cosmos/auth/v1beta1/auth.js/+esm");
+const TXT = await import("https://cdn.jsdelivr.net/npm/cosmjs-types@0.9.0/cosmos/tx/v1beta1/tx.js/+esm");
 
 {
 const $ = id => document.getElementById(id);
@@ -277,7 +280,7 @@ showTab(location.hash.slice(1));
 async function initChain() {
   const comet = await T.connectComet(CONFIG.rpc);
   st.comet = comet;
-  st.q = S.QueryClient.withExtensions(comet, S.setupBankExtension, S.setupStakingExtension, S.setupDistributionExtension, S.setupMintExtension);
+  st.q = S.QueryClient.withExtensions(comet, S.setupBankExtension, S.setupStakingExtension, S.setupDistributionExtension, S.setupMintExtension, S.setupAuthExtension, S.setupTxExtension);
   st.gov = new G.QueryClientImpl(S.createProtobufRpcClient(st.q));
 
   const stat = await comet.status();
@@ -394,7 +397,8 @@ async function connect() {
       await w.enable(CONFIG.chainId);
     }
     st.wallet = w;
-    st.signer = await w.getOfflineSignerAuto(CONFIG.chainId);
+    // Direkt-Signer (SIGN_MODE_DIRECT): Amino kann die grossen Neorinth-Account-Nummern nicht abbilden
+    st.signer = w.getOfflineSigner(CONFIG.chainId);
     const [acc] = await st.signer.getAccounts();
     st.addr = acc.address;
     st.client = await S.SigningStargateClient.connectWithSigner(CONFIG.rpc, st.signer, { gasPrice: S.GasPrice.fromString(CONFIG.gasPrice.avg + st.denom) });
@@ -472,11 +476,38 @@ function renderAccount() {
 }
 
 // ---------- Transaktionen ----------
-async function tx(label, fn) {
+// Eigener Signier-Ablauf: Neorinth vergibt Account-Nummern > 2^53. CosmJS' getAccount/simulate/
+// signAndBroadcast wandeln sie in eine JS-Zahl um und brechen ab. Hier bleibt sie durchgehend BigInt.
+async function broadcast(msgs, memo = "") {
+  const a = st.addr;
+  const any = await st.q.auth.account(a);
+  if (!any) throw new Error("Diese Adresse existiert noch nicht auf der Chain – sie braucht zuerst ein Guthaben.");
+  if (any.typeUrl !== "/cosmos.auth.v1beta1.BaseAccount") throw new Error("Account-Typ wird nicht unterstützt: " + any.typeUrl);
+  const acc = AUTH.BaseAccount.decode(any.value);
+  const sequence = Number(acc.sequence);
+  const [key] = await st.signer.getAccounts();
+  const anyMsgs = msgs.map(m => st.client.registry.encodeAsAny(m));
+  const sim = await st.q.tx.simulate(anyMsgs, memo, AM.encodeSecp256k1Pubkey(key.pubkey), sequence);
+  const gas = Math.ceil(Number(sim.gasInfo.gasUsed) * 1.4);
+  const fee = S.calculateFee(gas, S.GasPrice.fromString(CONFIG.gasPrice.avg + st.denom));
+  const raw = await st.client.sign(a, msgs, fee, memo, { accountNumber: acc.accountNumber, sequence, chainId: CONFIG.chainId });
+  return st.client.broadcastTx(TXT.TxRaw.encode(raw).finish());
+}
+const M = {
+  send: (a, to, amount) => ({ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: a, toAddress: to, amount } }),
+  delegate: (a, v, amount) => ({ typeUrl: "/cosmos.staking.v1beta1.MsgDelegate", value: { delegatorAddress: a, validatorAddress: v, amount } }),
+  undelegate: (a, v, amount) => ({ typeUrl: "/cosmos.staking.v1beta1.MsgUndelegate", value: { delegatorAddress: a, validatorAddress: v, amount } }),
+  redelegate: (a, src, dst, amount) => ({ typeUrl: "/cosmos.staking.v1beta1.MsgBeginRedelegate", value: { delegatorAddress: a, validatorSrcAddress: src, validatorDstAddress: dst, amount } }),
+  claim: (a, v) => ({ typeUrl: "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward", value: { delegatorAddress: a, validatorAddress: v } }),
+  vote: (a, id, option) => ({ typeUrl: "/cosmos.gov.v1beta1.MsgVote", value: { proposalId: BigInt(id), voter: a, option } }),
+  ibc: (a, channel, receiver, token, memo) => ({ typeUrl: "/ibc.applications.transfer.v1.MsgTransfer", value: { sourcePort: "transfer", sourceChannel: channel, token, sender: a, receiver, timeoutTimestamp: BigInt(Date.now() + 600000) * 1000000n, memo } }),
+};
+
+async function tx(label, msgsFn, memo = "") {
   if (!st.client) { toast("Bitte zuerst die Wallet verbinden.", true); return false; }
   toast(label + ": bitte in der Wallet bestätigen …");
   try {
-    const r = await fn(st.client, st.addr);
+    const r = await broadcast(msgsFn(st.addr), memo);
     if (r.code) throw new Error(r.rawLog || "Code " + r.code);
     toast(`${label} erfolgreich · ${r.transactionHash.slice(0, 10)}…`, false, r.transactionHash);
     await refreshAccount(); loadStats(); return true;
@@ -499,7 +530,7 @@ $("sendForm").addEventListener("submit", async e => {
     const to = $("sendTo").value.trim(), d = $("sendDenom").value || st.denom;
     if (st.prefix && !to.startsWith(st.prefix + "1")) throw new Error(`Adresse muss mit ${st.prefix}1 beginnen`);
     const amt = toBase($("sendAmt").value, decOf(d));
-    if (await tx("Senden", (c, a) => c.sendTokens(a, to, [coin(amt, d)], "auto", $("sendMemo").value))) e.target.reset();
+    if (await tx("Senden", a => [M.send(a, to, [coin(amt, d)])], $("sendMemo").value)) e.target.reset();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -507,15 +538,14 @@ $("ibcForm").addEventListener("submit", async e => {
   e.preventDefault();
   try {
     const d = $("ibcDenom").value || st.denom, amt = toBase($("ibcAmt").value, decOf(d));
-    const timeout = Math.floor(Date.now() / 1000) + 600;
-    if (await tx("IBC-Transfer", (c, a) => c.sendIbcTokens(a, $("ibcTo").value.trim(), coin(amt, d), "transfer", $("ibcChannel").value.trim(), undefined, timeout, "auto", $("ibcMemo").value))) e.target.reset();
+    if (await tx("IBC-Transfer", a => [M.ibc(a, $("ibcChannel").value.trim(), $("ibcTo").value.trim(), coin(amt, d), $("ibcMemo").value)])) e.target.reset();
   } catch (err) { toast(err.message, true); }
 });
 
 $("claimAll").addEventListener("click", () => {
   const vals = Object.entries(st.rewards).filter(([, v]) => v > 0n).map(([k]) => k);
   if (!vals.length) return;
-  tx("Rewards abholen", (c, a) => c.signAndBroadcast(a, vals.map(v => ({ typeUrl: "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward", value: { delegatorAddress: a, validatorAddress: v } })), "auto"));
+  tx("Rewards abholen", a => vals.map(v => M.claim(a, v)));
 });
 
 // Dialog für Staking-Aktionen
@@ -541,19 +571,19 @@ $("dlgForm").addEventListener("submit", async e => {
   e.preventDefault();
   let amt; try { amt = toBase($("dlgAmt").value); if (BigInt(amt) > dlgCtx.max) throw new Error("Mehr als verfügbar"); } catch (err) { toast(err.message, true); return; }
   const { act, val } = dlgCtx; $("dlg").close();
-  if (act === "delegate") await tx("Delegieren", (c, a) => c.delegateTokens(a, val, coin(amt), "auto"));
-  if (act === "undelegate") await tx("Unbonden", (c, a) => c.undelegateTokens(a, val, coin(amt), "auto"));
-  if (act === "redelegate") { const dst = $("dlgDst").value; await tx("Umziehen", (c, a) => c.signAndBroadcast(a, [{ typeUrl: "/cosmos.staking.v1beta1.MsgBeginRedelegate", value: { delegatorAddress: a, validatorSrcAddress: val, validatorDstAddress: dst, amount: coin(amt) } }], "auto")); }
+  if (act === "delegate") await tx("Delegieren", a => [M.delegate(a, val, coin(amt))]);
+  if (act === "undelegate") await tx("Unbonden", a => [M.undelegate(a, val, coin(amt))]);
+  if (act === "redelegate") { const dst = $("dlgDst").value; await tx("Umziehen", a => [M.redelegate(a, val, dst, coin(amt))]); }
 });
 
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const { act, val } = b.dataset;
   if (!st.addr) { toast("Bitte zuerst die Wallet verbinden.", true); return; }
-  if (act === "claim") return tx("Rewards abholen", (c, a) => c.withdrawRewards(a, val, "auto"));
+  if (act === "claim") return tx("Rewards abholen", a => [M.claim(a, val)]);
   if (act === "vote") {
     const label = VOPT.find(o => o[0] === +b.dataset.opt)[1];
-    return tx(`Stimme „${label}“`, (c, a) => c.signAndBroadcast(a, [{ typeUrl: "/cosmos.gov.v1beta1.MsgVote", value: { proposalId: BigInt(b.dataset.prop), voter: a, option: +b.dataset.opt } }], "auto")).then(ok => ok && loadProposals());
+    return tx(`Stimme „${label}“`, a => [M.vote(a, b.dataset.prop, +b.dataset.opt)]).then(ok => ok && loadProposals());
   }
   openDlg(act, val);
 });
