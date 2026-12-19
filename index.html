@@ -278,7 +278,8 @@ showTab(location.hash.slice(1));
 
 // ---------- Chain-Daten ----------
 async function initChain() {
-  const comet = await T.connectComet(CONFIG.rpc);
+  // Fest Comet38: der Node meldet "0.39.0", das CosmJS nicht kennt und sonst als Tendermint 0.34 (Base64-Events) behandelt
+  const comet = await T.Comet38Client.connect(CONFIG.rpc);
   st.comet = comet;
   st.q = S.QueryClient.withExtensions(comet, S.setupBankExtension, S.setupStakingExtension, S.setupDistributionExtension, S.setupMintExtension, S.setupAuthExtension, S.setupTxExtension);
   st.gov = new G.QueryClientImpl(S.createProtobufRpcClient(st.q));
@@ -401,7 +402,7 @@ async function connect() {
     st.signer = w.getOfflineSigner(CONFIG.chainId);
     const [acc] = await st.signer.getAccounts();
     st.addr = acc.address;
-    st.client = await S.SigningStargateClient.connectWithSigner(CONFIG.rpc, st.signer, { gasPrice: S.GasPrice.fromString(CONFIG.gasPrice.avg + st.denom) });
+    st.client = await S.SigningStargateClient.createWithSigner(await T.Comet38Client.connect(CONFIG.rpc), st.signer, { gasPrice: S.GasPrice.fromString(CONFIG.gasPrice.avg + st.denom) });
     let name = ""; try { name = (await w.getKey(CONFIG.chainId)).name; } catch {}
     $("addr").textContent = (name ? name + " · " : "") + short(st.addr);
     $("addr").hidden = false; $("connectBtn").textContent = "Trennen";
