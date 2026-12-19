@@ -59,7 +59,7 @@ main{padding:24px 0 64px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
 .card h2{margin:0 0 4px;font-size:15px;font-weight:600;color:var(--mute)}
-.big{font-size:clamp(28px,5vw,44px);font-weight:700;line-height:1.05}
+.big{font-size:clamp(28px,5vw,44px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}
 .hero{display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);margin-bottom:16px}
 @media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
 .hero .card:first-child{background:var(--brand);color:#fff;border:0}
@@ -212,7 +212,7 @@ const CONFIG = {
   rest: "https://api.neorinth.io",   // ANPASSEN: LCD/REST-Endpunkt (Keplr braucht ihn beim Hinzufügen der Chain)
   tokenName: "Neorinth",
   denom: null,          // z. B. "uneo"  (null = automatisch aus Staking-Params)
-  decimals: null,       // z. B. 6       (null = automatisch aus Denom-Metadata, sonst 6)
+  decimals: 18,         // Neorinth nutzt 18 Dezimalstellen
   symbol: null,         // z. B. "NEO"   (null = automatisch aus Denom-Metadata)
   bech32Prefix: null,   // z. B. "neo"   (null = automatisch aus Validator-Adressen)
   coinType: 118,
