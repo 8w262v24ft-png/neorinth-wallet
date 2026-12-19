@@ -313,7 +313,7 @@ async function loadValidators() {
 async function loadStats() {
   try { $("height").textContent = (await st.comet.status()).syncInfo.latestBlockHeight.toLocaleString("de-CH"); } catch {}
   $("valCount").textContent = st.vals.length;
-  try { const p = await st.q.staking.pool(); $("bonded").textContent = fmt(p.bondedTokens, st.dec, 0) + " " + st.sym; } catch {}
+  try { const p = (await st.q.staking.pool()).pool; $("bonded").textContent = fmt(p.bondedTokens, st.dec, 0) + " " + st.sym; } catch {}
   try { const inf = await st.q.mint.inflation(); $("inflation").textContent = (inf.toFloatApproximation() * 100).toFixed(2) + " %"; } catch { $("inflation").textContent = "n/a"; }
 }
 
@@ -338,14 +338,14 @@ const PSTAT = { 1: ["Deposit", ""], 2: ["Abstimmung läuft", "on"], 3: ["Angenom
 const VOPT = [[1, "Ja"], [3, "Nein"], [4, "Nein mit Veto"], [2, "Enthaltung"]];
 async function loadProposals() {
   try {
-    const r = await st.gov.proposals(G.QueryProposalsRequest.fromPartial({ proposalStatus: 0, voter: "", depositor: "", pagination: { limit: 30n, reverse: true } }));
+    const r = await st.gov.Proposals(G.QueryProposalsRequest.fromPartial({ proposalStatus: 0, voter: "", depositor: "", pagination: { limit: 30n, reverse: true } }));
     const props = r.proposals;
     if (!props.length) { $("props").innerHTML = `<div class="card empty">Noch keine Proposals auf ${esc(CONFIG.chainName)}.</div>`; return; }
     const html = await Promise.all(props.map(async p => {
       let tally = p.finalTallyResult, myVote = "";
       if (p.status === 2) {
-        try { tally = (await st.gov.tallyResult(G.QueryTallyResultRequest.fromPartial({ proposalId: p.id }))).tally; } catch {}
-        if (st.addr) try { const v = await st.gov.vote(G.QueryVoteRequest.fromPartial({ proposalId: p.id, voter: st.addr })); myVote = VOPT.find(o => o[0] === v.vote?.options?.[0]?.option)?.[1] || ""; } catch {}
+        try { tally = (await st.gov.TallyResult(G.QueryTallyResultRequest.fromPartial({ proposalId: p.id }))).tally; } catch {}
+        if (st.addr) try { const v = await st.gov.Vote(G.QueryVoteRequest.fromPartial({ proposalId: p.id, voter: st.addr })); myVote = VOPT.find(o => o[0] === v.vote?.options?.[0]?.option)?.[1] || ""; } catch {}
       }
       const t = tally || {}; const parts = [["Ja", t.yesCount, "var(--accent)"], ["Nein", t.noCount, "var(--warn)"], ["Veto", t.noWithVetoCount, "#b3261e"], ["Enthaltung", t.abstainCount, "var(--mute)"]];
       const sum = parts.reduce((s, x) => s + BigInt(x[1] || "0"), 0n);
